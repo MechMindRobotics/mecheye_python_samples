@@ -1,4 +1,4 @@
-﻿#With this sample, you can periodically trigger data acquisition with signals input from an external
+#With this sample, you can periodically trigger data acquisition with signals input from an external
 #device at a fixed scan rate to warm up the Mech-Eye Profiler, while the acquired data is used only
 #for stabilization and not saved.
 
@@ -75,10 +75,17 @@ class ProfilerWarmup:
         self.warmup_use_set = ""
         self.current_batch = None
         self.callback = None
+        self.profiler_type = None
+        self.params = None
 
     def handle_interrupt(self, signum, frame):
         print("\n[Interrupt] Ctrl+C received, stopping warmup...")
         self.stop_flag.set()
+
+    def ensure_profiler_params(self):
+        if self.profiler_type is None:
+            self.profiler_type = get_profiler_type_or_raise(self.profiler)
+            self.params = get_profiler_params(self.profiler_type)
 
     def create_warmup_group_name(self,group_names, base_name="warmup"):
         if base_name not in group_names:
@@ -98,11 +105,43 @@ class ProfilerWarmup:
         self.original_user_set = name
         print(f"[Info] Original user set: {name}")
 
-        status, user_sets =  self.profiler.user_set_manager().get_all_user_set_names()
+        # AIO profilers do not support adding or deleting user sets.
+        # Save the parameters that will be modified during warmup and restore them in cleanup.
+        self.ensure_profiler_params()
+        if is_aio_profiler(self.profiler_type):
+            user_set = self.profiler.current_user_set()
+            status, self.saved_line_scan_trigger_source = user_set.get_enum_value(
+                self.params.line_scan_trigger_source_parameter_name)
+            if not status.is_ok():
+                show_error(status); return False
+            status, self.saved_trigger_source = user_set.get_enum_value(
+                self.params.trigger_source_parameter_name)
+            if not status.is_ok():
+                show_error(status); return False
+            status, self.saved_data_acq_method = user_set.get_enum_value(
+                DataAcquisitionMethod.name)
+            if not status.is_ok():
+                show_error(status); return False
+            status, self.saved_scan_line_count = user_set.get_int_value(
+                self.params.line_count_parameter_name)
+            if not status.is_ok():
+                show_error(status); return False
+            status, self.saved_software_trigger_rate = user_set.get_float_value(
+                self.params.line_trigger_rate_parameter_name)
+            if not status.is_ok():
+                show_error(status); return False
+            return True
+
+        status, user_sets = self.profiler.user_set_manager().get_all_user_set_names()
         if not status.is_ok():
             show_error(status)
             return False
         self.warmup_use_set = self.create_warmup_group_name(user_sets)
+
+        status = self.profiler.user_set_manager().select_user_set("calib")
+        if not status.is_ok():
+            print("[Warning] Failed to switch to user set: calib.")
+            return False
 
         status = self.profiler.user_set_manager().add_user_set(self.warmup_use_set)
         if not status.is_ok():
@@ -118,33 +157,43 @@ class ProfilerWarmup:
         return True
 
     def set_warmup_params(self):
+        self.ensure_profiler_params()
         user_set = self.profiler.current_user_set()
-        status = user_set.set_enum_value(LineScanTriggerSource.name, LineScanTriggerSource.Value_FixedRate)  # FixedRate
+        status = user_set.set_enum_value(self.params.line_scan_trigger_source_parameter_name, "FixedRate")
         if not status.is_ok():
             show_error(status)
             return False
 
-        status = user_set.set_enum_value(DataAcquisitionTriggerSource.name, DataAcquisitionTriggerSource.Value_Software)  # Software
+        status = user_set.set_enum_value(self.params.trigger_source_parameter_name, "Software")
         if not status.is_ok():
             show_error(status)
             return False
 
-        status = user_set.set_enum_value(DataAcquisitionMethod.name, DataAcquisitionMethod.Value_Frame_Based)  # Frame_Based
-        if not status.is_ok():
-            show_error(status)
-            return False
+        if is_split_type_profiler(self.profiler_type):
+            status = user_set.set_enum_value(
+                DataAcquisitionMethod.name, DataAcquisitionMethod.Value_Frame_Based)
+            if not status.is_ok():
+                show_error(status)
+                return False
+        elif is_aio_profiler(self.profiler_type):
+            status = user_set.set_enum_value(
+                DataAcquisitionMethod.name, "OneFramePerPulse")
+            if not status.is_ok():
+                show_error(status)
+                return False
 
         return True
 
     def interactive_set_scan_params(self):
+        self.ensure_profiler_params()
         print("[Info] Entering interactive scan parameter input...")
 
         user_set = self.profiler.current_user_set()
-        _, current_line_count = user_set.get_int_value(ScanLineCount.name)
-        _, current_frequency = user_set.get_float_value(SoftwareTriggerRate.name)
+        _, current_line_count = user_set.get_int_value(self.params.line_count_parameter_name)
+        _, current_frequency = user_set.get_float_value(self.params.line_trigger_rate_parameter_name)
         max_line_count = 20000
         min_line_count = 1
-        _, max_trigger_rate = user_set.get_float_value(MaxScanRate.name)
+        _, max_trigger_rate = user_set.get_float_value(self.params.max_scan_rate_parameter_name)
         min_trigger_rate = 2.0
 
         scan_line_count = self._get_int_input_within_range_or_default(
@@ -168,11 +217,11 @@ class ProfilerWarmup:
             error_msg="Invalid input. Please enter a float within valid range."
         )
         print(f"[Info] Received parameters: scanLineCount = {scan_line_count}, scanFrequency = {scan_frequency} Hz")
-        status = user_set.set_int_value(ScanLineCount.name, scan_line_count)
+        status = user_set.set_int_value(self.params.line_count_parameter_name, scan_line_count)
         if not status.is_ok():
             show_error(status)
             return False
-        status = user_set.set_float_value(SoftwareTriggerRate.name, scan_frequency)
+        status = user_set.set_float_value(self.params.line_trigger_rate_parameter_name, scan_frequency)
         if not status.is_ok():
             show_error(status)
             return False
@@ -206,16 +255,21 @@ class ProfilerWarmup:
                 print(error_msg)
 
     def prepare_callback(self):
-        status, data_width = self.profiler.current_user_set().get_int_value(DataPointsPerProfile.name)
+        self.ensure_profiler_params()
+        user_set = self.profiler.current_user_set()
+        set_callback_retrieval_timeout_if_supported(user_set, self.params)
+        status, data_width = user_set.get_int_value(self.params.data_points_parameter_name)
         if not status.is_ok():
             show_error(status)
             return False
 
         self.current_batch = ProfileBatch(data_width)
         self.callback = WarmupAcquisitionCallback(data_width)
-        self.callback.profiler = self.profiler 
+        self.callback.profiler = self.profiler
         self.callback.sample_interval = self.sample_interval
         self.callback.warmup_minutes = self.warmup_minutes
+        if hasattr(self.callback, "__disown__"):
+            self.callback = self.callback.__disown__()
         status = self.profiler.register_acquisition_callback(self.callback)
         if not status.is_ok():
             show_error(status)
@@ -228,6 +282,9 @@ class ProfilerWarmup:
         start_time = time.monotonic()
         end_time = start_time + self.warmup_minutes * 60
 
+        _st, _pt = self.profiler.get_profiler_type()
+        if _st.is_ok() and is_aio_profiler(_pt):
+            self.profiler.current_user_set().set_enum_value('WorkMode', 'ScanMode')
         status = self.profiler.start_acquisition()
         if not status.is_ok():
             show_error(status)
@@ -281,17 +338,42 @@ class ProfilerWarmup:
     def cleanup(self):
         try:
             if self.original_user_set:
-                try:
-                    self.profiler.user_set_manager().select_user_set(self.original_user_set)
-                    print(f"[Info] Restored user set to '{self.original_user_set}'")
-                except Exception as e:
-                    print(f"[Error] Failed to restore user set: {e}")
+                self.ensure_profiler_params()
+                if is_aio_profiler(self.profiler_type):
+                    # Restore the parameters modified during warmup.
+                    try:
+                        user_set = self.profiler.current_user_set()
+                        user_set.set_enum_value(
+                            self.params.line_scan_trigger_source_parameter_name,
+                            self.saved_line_scan_trigger_source)
+                        user_set.set_enum_value(
+                            self.params.trigger_source_parameter_name,
+                            self.saved_trigger_source)
+                        user_set.set_enum_value(
+                            DataAcquisitionMethod.name,
+                            self.saved_data_acq_method)
+                        user_set.set_int_value(
+                            self.params.line_count_parameter_name,
+                            self.saved_scan_line_count)
+                        user_set.set_float_value(
+                            self.params.line_trigger_rate_parameter_name,
+                            self.saved_software_trigger_rate)
+                        user_set.save_all_parameters_to_device()
+                        print("[Info] Warmup parameters restored.")
+                    except Exception as e:
+                        print(f"[Error] Failed to restore warmup parameters: {e}")
+                else:
+                    try:
+                        self.profiler.user_set_manager().select_user_set(self.original_user_set)
+                        print(f"[Info] Restored user set to '{self.original_user_set}'")
+                    except Exception as e:
+                        print(f"[Error] Failed to restore user set: {e}")
 
-                try:
-                    self.profiler.user_set_manager().delete_user_set(self.warmup_use_set)
-                    print(f"[Info] Deleted '{self.warmup_use_set}' user set")
-                except Exception as e:
-                    print(f"[Error] Failed to delete '{self.warmup_use_set}' user set: {e}")
+                    try:
+                        self.profiler.user_set_manager().delete_user_set(self.warmup_use_set)
+                        print(f"[Info] Deleted '{self.warmup_use_set}' user set")
+                    except Exception as e:
+                        print(f"[Error] Failed to delete '{self.warmup_use_set}' user set: {e}")
 
         except Exception as e:
             print(f"[Error] Exception during cleanup: {e}")
@@ -306,7 +388,13 @@ class ProfilerWarmup:
             print("[Error] Failed to connect to profiler.")
             return -1
 
+        if not confirm_capture():
+            self.profiler.disconnect()
+            return -1
+
         try:
+            self.ensure_profiler_params()
+
             if not self.switch_to_warmup_user_set():
                 return -1
 

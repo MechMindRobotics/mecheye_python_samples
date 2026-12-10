@@ -26,27 +26,17 @@ class SetScanningParameters(object):
 
         # Set the exposure times for acquiring depth information.
         if Scanning3DExposureCount.name in available_params:
-            error = current_user_set.set_int_value(Scanning3DExposureCount.name, 1)
+            error = current_user_set.set_int_value(Scanning3DExposureCount.name, 2)
             show_error(error)
             error, exposure_count = current_user_set.get_int_value(
                 Scanning3DExposureCount.name)
             show_error(error)
             print("\n3D scanning exposure count: {}".format(exposure_count))
-        error = current_user_set.set_float_array_value(
-            Scanning3DExposureSequence.name, [5])
-        # error = current_user_set.set_float_array_value(
-        #     Scanning3DExposureSequence.name, [5, 10])
-        show_error(error)
-        error, exposure_sequence = current_user_set.get_float_array_value(
-            Scanning3DExposureSequence.name)
-        show_error(error)
-        print("\nThe 3D scanning exposure multiplier: {}".format(
-            len(exposure_sequence)))
-        for i in exposure_sequence:
-            print("3D scanning exposure time: {}".format(i))
 
         # Some models provide exposure group parameters. Use "GroupExposureSelector" to select the
         # target group, and then set the group exposure time, gain, and power level.
+        # If HDR parameters can be set through the "GroupExposureSelector" method,
+        # then you will not be able to set the 3D exposure time through the "ExposureSequence."
         if (Scanning3DGroupExposureSelector.name in available_params and
                 Scanning3DGroupExposureTime.name in available_params and
                 Scanning3DGroupGain.name in available_params and
@@ -102,6 +92,19 @@ class SetScanningParameters(object):
             show_error(error)
             print("Group Exposure2: exposure time {}, gain {}, DLP power level {}.".format(
                 group_exposure_time, group_gain, group_dlp_power_level))
+        elif Scanning3DExposureSequence.name in available_params:
+            error = current_user_set.set_float_array_value(
+                Scanning3DExposureSequence.name, [5])
+            # error = current_user_set.set_float_array_value(
+            #     Scanning3DExposureSequence.name, [5, 10])
+            show_error(error)
+            error, exposure_sequence = current_user_set.get_float_array_value(
+                Scanning3DExposureSequence.name)
+            show_error(error)
+            print("\nThe 3D scanning exposure multiplier: {}".format(
+                len(exposure_sequence)))
+            for i in exposure_sequence:
+                print("3D scanning exposure time: {}".format(i))
 
         # Set the ROI for the depth map and point cloud, and then obtain the parameter values for checking.
         roi = ROI(0, 0, 500, 500)

@@ -16,20 +16,26 @@ class RenderedDepthMap(object):
         if depth is None or depth.size == 0:
             return np.array([])
 
-        mask = np.isfinite(depth).astype(np.uint8)
-        min_depth_value, max_depth_value, _, _ = cv2.minMaxLoc(depth, mask)
+        nan_mask = ~np.isfinite(depth)
+        valid_mask = (~nan_mask).astype(np.uint8)
+        min_depth_value, max_depth_value, _, _ = cv2.minMaxLoc(depth, valid_mask)
 
+        # Replace NaN/Inf with 0 before conversion to avoid undefined behavior
+        depth_clean = np.where(nan_mask, 0, depth)
         if np.isclose(max_depth_value - min_depth_value, 0):
-            depth8U = depth.astype(np.uint8)
+            depth8U = depth_clean.astype(np.uint8)
         else:
-            depth8U = cv2.convertScaleAbs(depth, alpha=(255.0 / (min_depth_value - max_depth_value)), beta=(
+            depth8U = cv2.convertScaleAbs(depth_clean, alpha=(255.0 / (min_depth_value - max_depth_value)), beta=(
                 (max_depth_value * 255.0) / (max_depth_value - min_depth_value) + 1))
+
+        # Use original NaN mask to black out invalid pixels
+        depth8U[nan_mask] = 0
 
         if depth8U.size == 0:
             return np.array([])
 
         colored_depth = cv2.applyColorMap(depth8U, cv2.COLORMAP_JET)
-        colored_depth[depth8U == 0] = [0, 0, 0]
+        colored_depth[nan_mask] = [0, 0, 0]
 
         return colored_depth
 

@@ -1,4 +1,4 @@
-# With this sample, you can obtain and save the depth map rendered with the jet color scheme.
+# With this sample, you can obtain and save the depth map rendered with the jet color scheme (red for large depth values, blue for small depth values).
 
 from mecheye.shared import *
 from mecheye.profiler import *
@@ -33,10 +33,11 @@ class RenderedDepthMap(object):
         self.profile_batch.clear()
 
         # Set a large CallbackRetrievalTimeout
-        show_error(self.user_set.set_int_value(
-            CallbackRetrievalTimeout.name, 60000))
+        set_callback_retrieval_timeout_if_supported(self.user_set, self.params)
 
         self.callback = CustomAcquisitionCallback(self.data_width)
+        if hasattr(self.callback, "__disown__"):
+            self.callback = self.callback.__disown__()
 
         # Register the callback function
         status = self.profiler.register_acquisition_callback(
@@ -47,6 +48,9 @@ class RenderedDepthMap(object):
 
         # Call the start_acquisition to take the laser profiler into the acquisition ready status
         print("Start data acquisition")
+        _st, _pt = self.profiler.get_profiler_type()
+        if _st.is_ok() and is_aio_profiler(_pt):
+            self.profiler.current_user_set().set_enum_value('WorkMode', 'ScanMode')
         status = self.profiler.start_acquisition()
         if not status.is_ok():
             show_error(status)
@@ -78,20 +82,27 @@ class RenderedDepthMap(object):
         if depth is None or depth.size == 0:
             return np.array([])
 
-        mask = np.isfinite(depth).astype(np.uint8)
+        nan_mask = ~np.isfinite(depth)
+        valid_mask = ~nan_mask
+        mask = valid_mask.astype(np.uint8)
         min_depth_value, max_depth_value, _, _ = cv2.minMaxLoc(depth, mask)
 
+        depth_clean = np.where(nan_mask, 0, depth)
         if np.isclose(max_depth_value - min_depth_value, 0):
-            depth8U = depth.astype(np.uint8)
+            depth8U = depth_clean.astype(np.uint8)
         else:
-            depth8U = cv2.convertScaleAbs(depth, alpha=(255.0 / (min_depth_value - max_depth_value)), beta=(
-                (max_depth_value * 255.0) / (max_depth_value - min_depth_value) + 1))
+            alpha = 255.0 / (max_depth_value - min_depth_value)
+            beta = -(min_depth_value * 255.0) / (max_depth_value - min_depth_value) + 1
+            depth8U = np.clip(depth_clean * alpha + beta, 0, 255).astype(np.uint8)
+
+        # Use original NaN mask to black out invalid pixels
+        depth8U[nan_mask] = 0
 
         if depth8U.size == 0:
             return np.array([])
 
         colored_depth = cv2.applyColorMap(depth8U, cv2.COLORMAP_JET)
-        colored_depth[depth8U == 0] = [0, 0, 0]
+        colored_depth[nan_mask] = [0, 0, 0]
 
         return colored_depth
 
@@ -112,15 +123,17 @@ class RenderedDepthMap(object):
             return -1
 
         self.user_set = self.profiler.current_user_set()
+        self.profiler_type = get_profiler_type_or_raise(self.profiler)
+        self.params = get_profiler_params(self.profiler_type)
         error, self.data_width = self.user_set.get_int_value(
-            DataPointsPerProfile.name)
+            self.params.data_points_parameter_name)
         show_error(error)
         self.profile_batch = ProfileBatch(self.data_width)
 
         error, data_acquisition_trigger_source = self.user_set.get_enum_value(
-            DataAcquisitionTriggerSource.name)
+            self.params.trigger_source_parameter_name)
         show_error(error)
-        self.is_software_trigger = data_acquisition_trigger_source == DataAcquisitionTriggerSource.Value_Software
+        self.is_software_trigger = data_acquisition_trigger_source == 0
         # Acquire the profile data using the callback function
         if not self.acquire_profile_data_using_callback():
             return -1

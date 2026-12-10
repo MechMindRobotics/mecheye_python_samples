@@ -68,7 +68,7 @@ class TransformPointCloud(object):
             # The custom reference frame can be adjusted using the "Custom Reference Frame" tool in
             # Mech-Eye Viewer. The rigid body transformations are automatically calculated after the
             # settings in this tool have been applied
-            if (transformation.__is__valid__() == False):
+            if not transformation.is_valid():
                 print("Transformation parameters are not set. Please configure the transformation parameters using the custom coordinate system tool in the client.")
             self.get_transformed_point_cloud()
             self.get_transformed_textured_point_cloud()
