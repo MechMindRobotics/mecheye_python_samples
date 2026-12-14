@@ -19,24 +19,37 @@ class CapturePointCloudHDR(object):
     def capture_textured_point_cloud(self):
         textured_point_cloud_file = "TexturedPointCloud.ply"
         success_message = "Capture and save the textured point cloud to {}".format(textured_point_cloud_file)
-        show_error(self.frame_2d_and_3d.save_textured_point_cloud(FileFormat_PLY,
-                                                                  textured_point_cloud_file),success_message)
-        
+        show_error(
+            self.frame_2d_and_3d.save_textured_point_cloud(FileFormat_PLY, textured_point_cloud_file),
+            success_message,
+        )
+
     def capture_point_cloud_hdr(self):
         # Set 3D Exposure Sequence.
         current_user_set = self.camera.current_user_set()
         error = current_user_set.set_float_array_value(
             Scanning3DExposureSequence.name, [5, 10])
-        show_error(error)
+        if not error.is_ok():
+            show_error(error)
+            return
+
+        error = self.camera.capture_2d_and_3d(self.frame_2d_and_3d)
+        if not error.is_ok():
+            show_error(error)
+            return
+
         self.capture_point_cloud()
         self.capture_textured_point_cloud()
 
     def main(self):
-        if find_and_connect(self.camera):
-            if not confirm_capture_3d():
-                return
-            show_error(self.camera.capture_2d_and_3d(self.frame_2d_and_3d))
-            self.capture_point_cloud_hdr()
+        if not find_and_connect(self.camera):
+            return
+
+        try:
+            if confirm_capture_3d():
+                self.capture_point_cloud_hdr()
+        finally:
+            self.camera.disconnect()
             print("Disconnected from the camera successfully.")
 
 

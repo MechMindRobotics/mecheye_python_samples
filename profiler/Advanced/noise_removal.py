@@ -31,10 +31,11 @@ class NoiseRemoval(object):
         self.profile_batch.clear()
 
         # Set a large CallbackRetrievalTimeout
-        show_error(self.user_set.set_int_value(
-            CallbackRetrievalTimeout.name, 60000))
+        set_callback_retrieval_timeout_if_supported(self.user_set, self.params)
 
         self.callback = CustomAcquisitionCallback(self.data_width)
+        if hasattr(self.callback, "__disown__"):
+            self.callback = self.callback.__disown__()
 
         # Register the callback function
         status = self.profiler.register_acquisition_callback(
@@ -45,6 +46,9 @@ class NoiseRemoval(object):
 
         # Call the start_acquisition to take the laser profiler into the acquisition ready status
         print("Start data acquisition")
+        _st, _pt = self.profiler.get_profiler_type()
+        if _st.is_ok() and is_aio_profiler(_pt):
+            self.profiler.current_user_set().set_enum_value('WorkMode', 'ScanMode')
         status = self.profiler.start_acquisition()
         if not status.is_ok():
             show_error(status)
@@ -86,32 +90,33 @@ class NoiseRemoval(object):
             return -1
 
         self.user_set = self.profiler.current_user_set()
+        self.profiler_type = get_profiler_type_or_raise(self.profiler)
+        self.params = get_profiler_params(self.profiler_type)
         # Enable the noise removal function
-        show_error(self.user_set.set_bool_value(EnableNoiseRemoval.name, True))
+        show_error(self.user_set.set_bool_value(
+            self.params.enable_noise_removal_parameter_name, True))
         # Set the "NoiseRemovalIntensity" parameter to "Medium"
         show_error(self.user_set.set_enum_value(
-            NoiseRemovalIntensity.name, NoiseRemovalIntensity.Value_Medium))
+            self.params.noise_removal_intensity_parameter_name,
+            self.params.noise_removal_intensity_default_value))
 
         error, self.data_width = self.user_set.get_int_value(
-            DataPointsPerProfile.name)
+            self.params.data_points_parameter_name)
         show_error(error)
         self.profile_batch = ProfileBatch(self.data_width)
 
         error, data_acquisition_trigger_source = self.user_set.get_enum_value(
-            DataAcquisitionTriggerSource.name)
+            self.params.trigger_source_parameter_name)
         show_error(error)
-        self.is_software_trigger = data_acquisition_trigger_source == DataAcquisitionTriggerSource.Value_Software
+        self.is_software_trigger = data_acquisition_trigger_source == 0
 
         # Acquire the profile data using the callback function
         if not self.acquire_profile_data_using_callback():
             return -1
 
-        if self.profile_batch.check_flag(ProfileBatch.BatchFlag_Incomplete):
-            print("Part of the batch's data is lost, the number of valid profiles is:",
-                  self.profile_batch.valid_height())
-
-        print("Save the depth map and intensity image")
-        self.save_depth_and_intensity("depth.tiff", "intensity.png")
+        if self.profile_batch.get_error_status().is_ok():
+            print("Save the depth map and intensity image")
+            self.save_depth_and_intensity("depth.tiff", "intensity.png")
 
         # # Uncomment the following line to save a virtual device file using the ProfileBatch acquired.
         # self.profiler.save_virtual_device_file(self.profile_batch, "test.mraw")

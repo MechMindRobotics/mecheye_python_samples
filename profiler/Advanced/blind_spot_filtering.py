@@ -31,10 +31,11 @@ class BlindSpotFilter(object):
         self.profile_batch.clear()
 
         # Set a large CallbackRetrievalTimeout
-        show_error(self.user_set.set_int_value(
-            CallbackRetrievalTimeout.name, 60000))
+        set_callback_retrieval_timeout_if_supported(self.user_set, self.params)
 
         self.callback = CustomAcquisitionCallback(self.data_width)
+        if hasattr(self.callback, "__disown__"):
+            self.callback = self.callback.__disown__()
 
         # Register the callback function
         status = self.profiler.register_acquisition_callback(
@@ -45,6 +46,9 @@ class BlindSpotFilter(object):
 
         # Call the start_acquisition to take the laser profiler into the acquisition ready status
         print("Start data acquisition")
+        _st, _pt = self.profiler.get_profiler_type()
+        if _st.is_ok() and is_aio_profiler(_pt):
+            self.profiler.current_user_set().set_enum_value('WorkMode', 'ScanMode')
         status = self.profiler.start_acquisition()
         if not status.is_ok():
             show_error(status)
@@ -86,19 +90,21 @@ class BlindSpotFilter(object):
             return -1
 
         self.user_set = self.profiler.current_user_set()
+        self.profiler_type = get_profiler_type_or_raise(self.profiler)
+        self.params = get_profiler_params(self.profiler_type)
         # Enable the blind spot filtering function
         show_error(self.user_set.set_bool_value(
-            EnableBlindSpotFiltering.name, True))
+            self.params.enable_blind_spot_filtering_parameter_name, True))
 
         error, self.data_width = self.user_set.get_int_value(
-            DataPointsPerProfile.name)
+            self.params.data_points_parameter_name)
         show_error(error)
         self.profile_batch = ProfileBatch(self.data_width)
 
         error, data_acquisition_trigger_source = self.user_set.get_enum_value(
-            DataAcquisitionTriggerSource.name)
+            self.params.trigger_source_parameter_name)
         show_error(error)
-        self.is_software_trigger = data_acquisition_trigger_source == DataAcquisitionTriggerSource.Value_Software
+        self.is_software_trigger = data_acquisition_trigger_source == 0
         # Acquire the profile data using the callback function
         if not self.acquire_profile_data_using_callback():
             return -1

@@ -1,4 +1,4 @@
-﻿from mecheye.shared import *
+from mecheye.shared import *
 from mecheye.profiler import *
 from mecheye.profiler_utils import *
 import cv2
@@ -30,7 +30,7 @@ class TriggerWithExternalDeviceAndFixedRate(object):
     def set_timed_exposure(self, exposure_time: int):
         # Set the exposure mode to timed
         show_error(self.user_set.set_enum_value(
-            ExposureMode.name, ExposureMode.Value_Timed))
+            ExposureMode.name, "Timed"))
 
         # Set the exposure time to {exposure_time} μs
         show_error(self.user_set.set_int_value(
@@ -67,7 +67,11 @@ class TriggerWithExternalDeviceAndFixedRate(object):
 
     def set_parameters(self):
         self.user_set = self.profiler.current_user_set()
+        if not hasattr(self, "profiler_type"):
+            self.profiler_type = get_profiler_type_or_raise(self.profiler)
+            self.params = get_profiler_params(self.profiler_type)
 
+        set_aio_work_mode(self.user_set, self.profiler_type, "PreviewMode")
         # Set the exposure mode to timed
         # Set the exposure time to 100 μs
         self.set_timed_exposure(100)
@@ -89,7 +93,13 @@ class TriggerWithExternalDeviceAndFixedRate(object):
         # # first exposure phase is completed.
         # # Set the second threshold to 60. This limits the maximum grayscale value to 60 after the
         # # second exposure phase is completed.
-        # self.set_hdr_exposure(100, 40, 80, 10, 60)
+        # if is_split_type_profiler(self.profiler_type):
+        #     self.set_hdr_exposure(100, 40, 80, 10, 60)
+        # else:
+        #     # AIO HDR uses its own preset controls, not split-type HDR proportions.
+        #     show_error(self.user_set.set_enum_value("ExposureMode", "HDR"))
+        #     show_error(self.user_set.set_int_value("ExposureTime", 100))
+        #     show_error(self.user_set.set_enum_value("MultiSlopeMode", "Preset1"))
 
         # # Enable outlier removal and adjust the outlier removal intensity.
         # # Set the "EnableOutlierRemoval" parameter to true
@@ -97,80 +107,25 @@ class TriggerWithExternalDeviceAndFixedRate(object):
         # # Set the "OutlierRemovalIntensity" parameter to "VeryLow"
         # show_error(self.user_set.set_enum_value(OutlierRemovalIntensity.name,OutlierRemovalIntensity.Value_VeryLow))
 
-        # Set the "Data Acquisition Trigger Source" parameter to "External"
-        show_error(self.user_set.set_enum_value(
-            DataAcquisitionTriggerSource.name, DataAcquisitionTriggerSource.Value_External))
-
-        # Set the "Line Scan Trigger Source" parameter to "Fixed rate"
-        show_error(self.user_set.set_enum_value(
-            LineScanTriggerSource.name, LineScanTriggerSource.Value_FixedRate))
-        # Set the " Software Trigger Rate" to 1000 Hz
-        show_error(self.user_set.set_float_value(
-            SoftwareTriggerRate.name, 1000))
-
-        # Set the "Scan Line Count" parameter (the number of lines to be scanned) to 1600
-        show_error(self.user_set.set_int_value(ScanLineCount.name, 1600))
-        # Set the "Travel Speed" parameter to 100 mm/s. This value is used to calculate the
-        # Y-axis resolution and scan distance when line scan is triggered at a fixed rate.
-        show_error(self.user_set.set_float_value(TravelSpeed.name, 100.0))
-
-        # Set the "Laser Power" parameter to 100
-        show_error(self.user_set.set_int_value(LaserPower.name, 100))
-        # Set the "Analog Gain" parameter to "Gain_2"
-        show_error(self.user_set.set_enum_value(
-            AnalogGain.name, AnalogGain.Value_Gain_2))
-        # Set the "Digital Gain" parameter to 0
-        show_error(self.user_set.set_int_value(DigitalGain.name, 0))
-
-        # Set the "Minimum Grayscale Value" parameter to 50
-        show_error(self.user_set.set_int_value(MinGrayscaleValue.name, 50))
-        # Set the "Minimum Laser Line Width" parameter to 2
-        show_error(self.user_set.set_int_value(MinLaserLineWidth.name, 2))
-        # Set the "Maximum Laser Line Width" parameter to 20
-        show_error(self.user_set.set_int_value(MaxLaserLineWidth.name, 20))
-        # Set the "Spot Selection" parameter to "Strongest"
-        show_error(self.user_set.set_enum_value(
-            SpotSelection.name, SpotSelection.Value_Strongest))
-
-        # This parameter is only effective for firmware 2.2.1 and below. For firmware 2.3.0 and above,
-        # adjustment of this parameter does not take effect.
-        # Set the minimum laser line intensity to 10
-        show_error(self.user_set.set_int_value(MinSpotIntensity.name, 51))
-        # This parameter is only effective for firmware 2.2.1 and below. For firmware 2.3.0 and above,
-        # adjustment of this parameter does not take effect.
-        # Set the maximum laser line intensity to 205
-        show_error(self.user_set.set_int_value(MaxSpotIntensity.name, 205))
-
-        """
-        Set the "Gap Filling" parameter to 16, which controls the size of the gaps that can be filled
-        in the profile. When the number of consecutive data points in a gap in the profile is no
-        greater than 16, this gap will be filled.
-        """
-        show_error(self.user_set.set_int_value(GapFilling.name, 16))
-        """
-        Set the "Filter" parameter to "Mean". The "Mean Filter Window Size" parameter needs to be set
-        as well. This parameter controls the window size of mean filter. If the "Filter" parameter is
-        set to "Median", the "Median Filter Window Size" parameter needs to be set. This parameter
-        controls the window size of median filter.
-        """
-        show_error(self.user_set.set_enum_value(
-            Filter.name, Filter.Value_Mean))
-        # Set the "Mean Filter Window Size" parameter to 2
-        show_error(self.user_set.set_enum_value(
-            MeanFilterWindowSize.name, MeanFilterWindowSize.Value_WindowSize_2))
+        trigger_source = "External" if is_split_type_profiler(self.profiler_type) else "Trigger_In"
+        set_profile_extraction_parameters(
+            self.user_set, self.params, self.profiler_type)
+        set_common_capture_parameters(
+            self.user_set, self.params, trigger_source, "FixedRate",
+            profiler_type=self.profiler_type)
 
         error, self.data_width = self.user_set.get_int_value(
-            DataPointsPerProfile.name)
+            self.params.data_points_parameter_name)
         show_error(error)
 
         error, self.capture_line_count = self.user_set.get_int_value(
-            ScanLineCount.name)
+            self.params.line_count_parameter_name)
         show_error(error)
 
         error, data_acquisition_trigger_source = self.user_set.get_enum_value(
-            DataAcquisitionTriggerSource.name)
+            self.params.trigger_source_parameter_name)
         show_error(error)
-        self.is_software_trigger = data_acquisition_trigger_source == DataAcquisitionTriggerSource.Value_Software
+        self.is_software_trigger = data_acquisition_trigger_source == 0
 
     def acquire_profile_data(self) -> bool:
         """
@@ -178,6 +133,9 @@ class TriggerWithExternalDeviceAndFixedRate(object):
         then call trigger_software() to start the data acquisition (triggered by software).
         """
         print("Start data acquisition.")
+        _st, _pt = self.profiler.get_profiler_type()
+        if _st.is_ok() and is_aio_profiler(_pt):
+            self.profiler.current_user_set().set_enum_value('WorkMode', 'ScanMode')
         status = self.profiler.start_acquisition()
         if not status.is_ok():
             show_error(status)
@@ -213,10 +171,11 @@ class TriggerWithExternalDeviceAndFixedRate(object):
         self.profile_batch.clear()
 
         # Set a large CallbackRetrievalTimeout
-        show_error(self.user_set.set_int_value(
-            CallbackRetrievalTimeout.name, 60000))
+        set_callback_retrieval_timeout_if_supported(self.user_set, self.params)
 
         self.callback = CustomAcquisitionCallback(self.data_width)
+        if hasattr(self.callback, "__disown__"):
+            self.callback = self.callback.__disown__()
 
         # Register the callback function
         status = self.profiler.register_acquisition_callback(
@@ -227,6 +186,9 @@ class TriggerWithExternalDeviceAndFixedRate(object):
 
         # Call the start_acquisition to take the laser profiler into the acquisition ready status
         print("Start data acquisition")
+        _st, _pt = self.profiler.get_profiler_type()
+        if _st.is_ok() and is_aio_profiler(_pt):
+            self.profiler.current_user_set().set_enum_value('WorkMode', 'ScanMode')
         status = self.profiler.start_acquisition()
         if not status.is_ok():
             show_error(status)
@@ -267,16 +229,16 @@ class TriggerWithExternalDeviceAndFixedRate(object):
         if not confirm_capture():
             return -1
 
+        self.profiler_type = get_profiler_type_or_raise(self.profiler)
+        self.params = get_profiler_params(self.profiler_type)
         self.set_parameters()
 
         self.profile_batch = ProfileBatch(self.data_width)
 
-        # # Acquire profile data without using callback
-        # if not self.acquire_profile_data():
-        # return -1
-
-        # Acquire the profile data using the callback function
-        if not self.acquire_profile_data_using_callback():
+        # Split-type profilers acquire data without callback; AIO profilers use callback.
+        if not capture_profile_data(
+                self.profiler, self.profile_batch, self.capture_line_count, self.data_width,
+                self.is_software_trigger, self.profiler_type, self.user_set, self.params):
             return -1
 
         if self.profile_batch.check_flag(ProfileBatch.BatchFlag_Incomplete):

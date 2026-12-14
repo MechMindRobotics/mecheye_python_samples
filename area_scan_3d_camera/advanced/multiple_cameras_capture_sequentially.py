@@ -33,8 +33,8 @@ class MultipleCamerasCaptureSequentially(object):
 
             # Save the obtained data with the set filenames.
             color_file = "2DImage_" + camera_info.serial_number + ".png"
-            depth_file = "DepthMap_" + camera_info.serial_number + ".png"
-            point_cloud_file = "TexturedPointCloud_" + camera_info.serial_number + "ply"
+            depth_file = "DepthMap_" + camera_info.serial_number + ".tiff"
+            point_cloud_file = "TexturedPointCloud_" + camera_info.serial_number + ".ply"
 
             color_image = frame_all_2d_3d.frame_2d().get_color_image()
             cv2.imwrite(color_file, color_image.data())

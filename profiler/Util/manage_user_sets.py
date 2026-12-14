@@ -23,12 +23,17 @@ class ManageUserSets(object):
 
         current_user_set = self.profiler.current_user_set()
         error, name = current_user_set.get_name()
+        show_error(error)
         print("Current user set: ", name)
 
-        success_message = "Set \\" + \
-            user_sets[0] + "\\ as the current user set."
-        show_error(user_set_manager.select_user_set(
-            user_sets[0]), success_message)
+        # Add a new user set. AIO profilers do not support adding or deleting user sets.
+        profiler_type = get_profiler_type_or_raise(self.profiler)
+        if not is_aio_profiler(profiler_type):
+            new_setting = "NewSettings"
+            success_message = f'Add a new user set with the name of "{new_setting}".'
+            show_error(user_set_manager.add_user_set(new_setting), success_message)
+            success_message = f'Select the "{new_setting}" user set.'
+            show_error(user_set_manager.select_user_set(new_setting), success_message)
 
         success_message = "Save all parameters to current user set."
         show_error(current_user_set.save_all_parameters_to_device(),

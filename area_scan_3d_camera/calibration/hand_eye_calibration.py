@@ -285,13 +285,24 @@ class HandEyeCalibrationSample:
                     self.pose_index = self.pose_index + 1
             elif command == "C":  # Calculate extrinsic parameters.
                 calibrate = True
-                error_status = self.calibration.calculate_extrinsics(
-                    self.camera, camera_to_base)
+                calibration_result = HandEyeCalibrationResult()
+                error_status = self.calibration.calculate_extrinsics_with_result(
+                    self.camera, camera_to_base, calibration_result)
                 show_error(error_status)
                 if error_status.is_ok():
                     print("The extrinsic parameters are:")
                     print(camera_to_base.to_string())
                     save_extrinsic_parameters(camera_to_base.to_string())
+                    distribution = calibration_result.error_distribution
+                    if not distribution:
+                        print("The connected firmware does not provide the residual distribution.")
+                    else:
+                        print("The 3D fitting residual distribution is:")
+                        for index, error_bin in enumerate(distribution):
+                            upper_bracket = "]" if index + 1 == len(distribution) else ")"
+                            print("[{:.6g}, {:.6g}{}: {:.6g}%".format(
+                                error_bin.lower_bound_mm, error_bin.upper_bound_mm,
+                                upper_bracket, error_bin.percentage))
             elif command == "F":  
                 corner = PointXYZ() 
                 error_status = self.calibration.extract_current_image_first_corner(

@@ -32,6 +32,10 @@ The samples marked with `(OpenCV)` require [OpenCV](https://pypi.org/project/ope
   * [save_virtual_device](https://github.com/MechMindRobotics/mecheye_python_samples/tree/master/area_scan_3d_camera/basic/save_virtual_device.py)  
     Save the data acquired by the camera as a virtual device file.
 * **advanced**
+  * [partition_roi](advanced/partition_roi.md)
+    Query Partition Projection support, configure a rectangular or polygonal ROI, and capture 3D using a single partition switch.
+  * [auto_tuning](advanced/auto_tuning.py) ([usage and side effects](advanced/auto_tuning.md))
+    Run full auto tuning or exposure-only tuning, report the active parameter group, export all user sets to JSON, then capture a 3D frame. Tuning applies and persists the result. Requires a matching Python API and firmware that support the requested workflow. Turn off Partition Projection (`Scan3DPartitionProjection`) first; auto tuning is unavailable while it is active.
   * [capture_depth_source_2d_image](https://github.com/MechMindRobotics/mecheye_python_samples/tree/master/area_scan_3d_camera/advanced/capture_depth_source_2d_image.py) `(OpenCV)`
     Obtain and save the 2D image from the depth source camera.
     > Note: This sample is only applicable to camera models that provide the depth-source 2D image, such as Mech-Eye ULTRA M.
@@ -47,6 +51,8 @@ The samples marked with `(OpenCV)` require [OpenCV](https://pypi.org/project/ope
     Warm up the device.
   * [mapping_2d_image_to_depth_map](https://github.com/MechMindRobotics/mecheye_python_samples/tree/master/area_scan_3d_camera/advanced/mapping_2d_image_to_depth_map.py)  
     Generate untextured and textured point clouds from a masked 2D image and a depth map.
+  * [align_depth_map_with_color_image](https://github.com/MechMindRobotics/mecheye_python_samples/tree/master/area_scan_3d_camera/advanced/align_depth_map_with_color_image.py)
+    Register a depth map to the texture image plane and generate a texture-organized point cloud.
   * [render_depth_map](https://github.com/MechMindRobotics/mecheye_python_samples/tree/master/area_scan_3d_camera/advanced/render_depth_map.py) `(OpenCV)`  
     Obtain and save the depth map rendered with the jet color scheme.
   * [transform_point_cloud](https://github.com/MechMindRobotics/mecheye_python_samples/tree/master/area_scan_3d_camera/advanced/transform_point_cloud.py)  
@@ -61,6 +67,8 @@ The samples marked with `(OpenCV)` require [OpenCV](https://pypi.org/project/ope
     Obtain and save the 2D images from both 2D cameras.
     > Note: This sample is only applicable to the following models: Deep, Laser L Enhanced, PRO XS, PRO XS-GL, LSR L, LSR L-GL, LSR S, LSR S-GL, DEEP, and DEEP-GL.
 * **util**
+  * [configure_api_logging](https://github.com/MechMindRobotics/mecheye_python_samples/tree/master/area_scan_3d_camera/util/configure_api_logging.py)
+    Set the API runtime data root, export the generated API logs, and query the log persistence status. This sample requires MechEyeAPI 2.7.0 or above.
   * [get_camera_intrinsics](https://github.com/MechMindRobotics/mecheye_python_samples/tree/master/area_scan_3d_camera/util/get_camera_intrinsics.py)  
     Obtain and print the camera intrinsic parameters.
   * [print_camera_info](https://github.com/MechMindRobotics/mecheye_python_samples/tree/master/area_scan_3d_camera/util/print_camera_info.py)  
